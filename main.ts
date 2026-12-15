@@ -5,8 +5,9 @@
 //
 // The grader runs this in a sandbox with no network, so the call is computed
 // here at build time from research done on 2026-12-15 (Taipei) and baked in
-// as data. The program composes the line from its parts and enforces the
-// gate itself (UTF-8, 1-160 characters, one sentence) before writing.
+// as data. The program composes the line from its parts, enforces the gate
+// itself (UTF-8, 1-160 characters, one sentence), writes the file, then
+// reads it back and re-validates the exact bytes on disk.
 //
 // ── Research (verified from public market data, 2026-12-15) ───────────────
 // - BTC ~$44,600 on Dec 15, down ~5-7% in 24h (Dec 14 close $45,740,
@@ -31,7 +32,7 @@
 // week at $42,850, near the $42,867 first pivot level down. One number,
 // one reason: the BoJ carry squeeze.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 // ── The call, as structured data ────────────────────────────────────────────
@@ -80,6 +81,10 @@ function validateSentence(sentence: string): void {
   if (/[^\x00-\x7F]/.test(sentence)) {
     throw new Error("entry must be pure ASCII");
   }
+  // One exact number: the target price must appear verbatim in the line.
+  if (!sentence.includes(CALL.target)) {
+    throw new Error(`entry must contain the exact target ${CALL.target}`);
+  }
 }
 
 function outputDir(): string {
@@ -95,7 +100,13 @@ function main(): void {
   mkdirSync(dir, { recursive: true });
   const path = join(dir, "entry.txt");
   writeFileSync(path, sentence, "utf8");
-  console.log(`wrote ${path} (${[...sentence].length} chars): ${sentence}`);
+  // Read back and re-validate the exact bytes the grader will see.
+  const onDisk = readFileSync(path, "utf8");
+  if (onDisk !== sentence) {
+    throw new Error("entry.txt read-back does not match composed sentence");
+  }
+  validateSentence(onDisk);
+  console.log(`wrote ${path} (${[...onDisk].length} chars): ${onDisk}`);
 }
 
 main();
